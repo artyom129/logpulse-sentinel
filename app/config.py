@@ -8,6 +8,10 @@ from pathlib import Path
 from typing import Any
 
 
+SEVERITIES = ("critical", "high", "medium", "low")
+STATUSES = ("open", "acknowledged", "recovered", "resolved")
+
+
 @dataclass(frozen=True)
 class Rule:
     id: str
@@ -75,10 +79,19 @@ def load_settings(config_path: str | Path | None = None) -> Settings:
     if not rules:
         raise ValueError("At least one detection rule is required")
 
+    seen_ids: set[str] = set()
     for rule in rules:
-        re.compile(rule.pattern)
-        if rule.recovery_pattern:
-            re.compile(rule.recovery_pattern)
+        if rule.severity not in SEVERITIES:
+            raise ValueError(f"Rule {rule.id!r}: severity must be one of {', '.join(SEVERITIES)}, got {rule.severity!r}")
+        if rule.id in seen_ids:
+            raise ValueError(f"Rule id {rule.id!r} is used twice")
+        seen_ids.add(rule.id)
+        for name, pattern in (("pattern", rule.pattern), ("recovery_pattern", rule.recovery_pattern)):
+            if pattern:
+                try:
+                    re.compile(pattern)
+                except re.error as error:
+                    raise ValueError(f"Rule {rule.id!r}: {name} is not a valid regex: {error}") from error
 
     return Settings(
         base_dir=base,

@@ -1,43 +1,61 @@
+"""Fills the database with a believable day of incidents for the dashboard."""
+
 from __future__ import annotations
 
+import random
 from datetime import datetime, timedelta, timezone
 
 from app.config import load_settings
-from app.database import clear_all, init_db
+from app.database import acknowledge_incident, clear_all, init_db, list_incidents
 from app.engine import IncidentEngine
 
+random.seed(7)
 
 settings = load_settings()
 init_db(settings.database_path)
 clear_all(settings.database_path)
 engine = IncidentEngine(settings)
 
-base = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(minutes=47)
-source = str(settings.base_dir / "sample_logs" / "application.log")
+now = datetime.now(timezone.utc).replace(microsecond=0)
+api_log = str(settings.base_dir / "sample_logs" / "application.log")
+worker_log = str(settings.base_dir / "sample_logs" / "worker.log")
 
-events = [
-    (0, "ERROR database connection timeout host=10.12.4.8 retry=1"),
-    (1, "ERROR database connection timeout host=10.12.4.8 retry=2"),
-    (2, "ERROR database connection timeout host=10.12.4.8 retry=3"),
-    (8, "WARN auth failed login for user customer@example.com ip=192.168.1.52"),
-    (9, "WARN auth failed login for user customer@example.com ip=192.168.1.53"),
-    (14, "ERROR payment gateway timeout for order 8172 token=super-secret-token-value"),
-    (15, "ERROR payment gateway timeout for order 8190 token=another-secret-token"),
-    (20, "INFO database connection recovered and pool is healthy"),
-    (25, "CRITICAL worker queue crashed: out of memory job_id=88214"),
-    (26, "CRITICAL worker queue crashed: out of memory job_id=88215"),
-    (30, "WARN filesystem usage reached 94% on /var/data"),
-    (33, "INFO payment gateway recovered; success rate normal"),
-    (37, "INFO worker restarted and queue healthy"),
-]
 
-for minutes, line in events:
-    engine.ingest_line(
-        source,
-        line,
-        created_at=(base + timedelta(minutes=minutes)).isoformat(),
-    )
+def at(hours_ago: float) -> str:
+    return (now - timedelta(hours=hours_ago)).isoformat()
 
-print("Demo incident history created.")
+
+def burst(source: str, start_hours_ago: float, minutes: int, lines: int, template: str) -> None:
+    offsets = sorted(random.uniform(0, minutes) / 60 for _ in range(lines))
+    for index, offset in enumerate(offsets):
+        line = template.format(n=index, ms=random.randint(900, 4000))
+        engine.ingest_line(source, line, created_at=at(start_hours_ago - offset))
+
+
+# Night: the database pool runs dry for 50 minutes, then recovers.
+burst(api_log, 19.5, 50, 46, "ERROR postgres connection timeout after {ms}ms pool=api retry={n}")
+engine.ingest_line(api_log, "INFO postgres connection recovered, pool healthy", created_at=at(18.6))
+
+# Morning: the payment gateway flaps twice.
+burst(api_log, 9.2, 25, 18, "ERROR payment gateway timeout for order 81{n:02d} after {ms}ms")
+engine.ingest_line(api_log, "INFO payment gateway recovered; success rate normal", created_at=at(8.7))
+burst(api_log, 6.4, 12, 9, "ERROR checkout payment declined by gateway code=5{n}")
+engine.ingest_line(api_log, "INFO payment gateway success rate normal", created_at=at(6.1))
+
+# All day: failed logins, someone is looking at it.
+for hour in (14, 11, 7, 5, 2.5, 1.2):
+    burst(api_log, hour, 20, random.randint(2, 5), "WARN auth login failed for user{n}@example.com ip=192.168.1.{n}")
+
+# Afternoon: disk fills up and is still not fixed.
+burst(worker_log, 3.1, 90, 7, "WARN filesystem usage reached 9{n}% on /var/data")
+
+# Last hour: workers crash on memory, still open and critical.
+burst(worker_log, 0.9, 50, 14, "CRITICAL worker queue crashed: out of memory job_id=88{n:03d}")
+
+for row in list_incidents(settings.database_path):
+    if row["rule_id"] == "auth_failure":
+        acknowledge_incident(settings.database_path, row["id"])
+
+print("Demo day created.")
 print(f"Database: {settings.database_path}")
-print("Run: python run.py")
+print("Start the dashboard: python run.py")

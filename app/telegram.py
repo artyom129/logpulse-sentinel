@@ -13,6 +13,8 @@ class TelegramClient:
         self.settings = settings
         self.stats_provider = stats_provider
         self.offset = 0
+        # Commands sent while the service was down are skipped, not answered in a burst.
+        self.skipped_backlog = False
 
     @property
     def enabled(self) -> bool:
@@ -52,7 +54,8 @@ class TelegramClient:
             return
 
     def command_reply(self, text: str) -> str:
-        command = text.strip().split()[0].lower()
+        # In groups Telegram sends "/status@YourBot".
+        command = text.strip().split()[0].split("@", 1)[0].lower()
         stats = self.stats_provider() if self.stats_provider else {}
         if command == "/status":
             return (
@@ -86,8 +89,15 @@ class TelegramClient:
         except Exception:
             return 0
 
+        updates = payload.get("result", [])
+        if not self.skipped_backlog:
+            self.skipped_backlog = True
+            for item in updates:
+                self.offset = max(self.offset, int(item.get("update_id", 0)) + 1)
+            return 0
+
         handled = 0
-        for item in payload.get("result", []):
+        for item in updates:
             self.offset = max(self.offset, int(item.get("update_id", 0)) + 1)
             message = item.get("message") or {}
             chat_id = str((message.get("chat") or {}).get("id", ""))

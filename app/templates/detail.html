@@ -1,40 +1,68 @@
 {% extends "base.html" %}
 {% block title %}{{ row.title }} · {{ app_name }}{% endblock %}
 {% block content %}
-<section class="page-head">
-  <div><span class="eyebrow">Incident #{{ row.id }}</span><h1>{{ row.title }}</h1><p>{{ row.service }} · {{ row.source }}</p></div>
-  <span class="status large {{ row.status }}">{{ row.status }}</span>
-</section>
-
-<section class="detail-grid">
-<article class="panel">
-  <div class="panel-head"><div><span class="eyebrow">Incident summary</span><h2>Operational data</h2></div></div>
-  <dl class="facts">
-    <div><dt>Severity</dt><dd><span class="severity {{ row.severity }}">{{ row.severity }}</span></dd></div>
-    <div><dt>Repeat count</dt><dd>{{ row.count }}</dd></div>
-    <div><dt>First seen</dt><dd>{{ row.first_seen }}</dd></div>
-    <div><dt>Last seen</dt><dd>{{ row.last_seen }}</dd></div>
-    <div><dt>Recovered at</dt><dd>{{ row.recovered_at or '—' }}</dd></div>
-    <div><dt>Acknowledged</dt><dd>{{ row.acknowledged_at or '—' }}</dd></div>
-  </dl>
-  <div class="message-box">{{ row.sample_message }}</div>
-  {% if row.status in ['open','acknowledged'] %}
-  <div class="actions">
-    {% if row.status == 'open' %}<form method="post" action="/incidents/{{ row.id }}/acknowledge"><button class="button" type="submit">Acknowledge</button></form>{% endif %}
-    <form method="post" action="/incidents/{{ row.id }}/resolve"><button class="button primary" type="submit">Resolve manually</button></form>
+<header class="page-head">
+  <div>
+    <a class="crumb" href="/incidents">← Incidents</a>
+    <h1>{{ row.title }}</h1>
+    <p><span class="sev {{ row.severity }}">{{ row.severity }}</span> · {{ row.service }} · <span class="mono">{{ row.source }}</span></p>
   </div>
-  {% endif %}
-</article>
+  <span class="status-chip {{ row.status }}">{{ row.status | capitalize }}</span>
+</header>
 
-<article class="panel">
-  <div class="panel-head"><div><span class="eyebrow">Matched lines</span><h2>Event timeline</h2></div></div>
-  <div class="event-list">
-  {% for event in row.events %}
-    <article><span class="timeline-dot {{ event.kind }}"></span><div><strong>{{ event.kind.title() }} · {{ event.created_at }}</strong><p>{{ event.message }}</p></div></article>
-  {% else %}
-    <p class="muted">No event records.</p>
-  {% endfor %}
-  </div>
-</article>
-</section>
+<div class="detail">
+  <section class="panel">
+    <dl class="facts">
+      <div><dt>Matched lines</dt><dd class="mono">{{ row.count }}</dd></div>
+      <div><dt>First seen</dt><dd>{{ row.first_seen | when }}</dd></div>
+      <div><dt>Last seen</dt><dd>{{ row.last_seen | when }}</dd></div>
+      <div><dt>{{ 'Resolved' if row.resolved_manually else 'Recovered' }}</dt><dd>{{ row.recovered_at | when }}</dd></div>
+      <div><dt>Time to recover</dt><dd>{% if row.recovered_at %}{{ duration(row.first_seen, row.recovered_at) }}{% else %}still open{% endif %}</dd></div>
+      <div><dt>Acknowledged</dt><dd>{% if row.acknowledged_at %}{{ row.acknowledged_at | when }}{% else %}<span class="muted">no</span>{% endif %}</dd></div>
+    </dl>
+
+    <div class="strip">
+      <h3>How often it happened</h3>
+      <div class="strip-bars" role="img" aria-label="Matched lines over the life of the incident">
+        {% for value in strip %}
+          <i class="{{ 'zero' if value == 0 else '' }}" style="height:{{ ((value / strip_peak * 100) if value else 4) | round(1) }}%" title="{{ value }} lines"></i>
+        {% endfor %}
+      </div>
+      <div class="axis"><span>{{ row.first_seen | when }}</span><span>{{ row.last_seen | when }}</span></div>
+    </div>
+
+    <div class="terminal">
+      <header><span>first matched line</span><span>{{ row.rule_id }}</span></header>
+      <pre><span class="prompt">$ </span>{{ row.sample_message }}</pre>
+    </div>
+
+    {% if row.status in ['open', 'acknowledged'] %}
+    <div class="detail-actions">
+      {% if row.status == 'open' %}
+      <form method="post" action="/incidents/{{ row.id }}/acknowledge"><button class="button" type="submit">Acknowledge</button></form>
+      {% endif %}
+      <form method="post" action="/incidents/{{ row.id }}/resolve"><button class="button primary" type="submit">Mark resolved</button></form>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Timeline</h2><span class="muted" style="font-size:13px">{{ row.events | length }} events{% if row.events | length == 250 %}, latest 250{% endif %}</span></div>
+    {% if row.events %}
+    <ol class="timeline">
+      {% for event in row.events %}
+      <li>
+        <span class="dot {{ event.kind }}"></span>
+        <div>
+          <time datetime="{{ event.created_at }}">{{ event.created_at | when }} · {{ 'recovered' if event.kind == 'recovery' else 'error' }}</time>
+          <p>{{ event.message }}</p>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="empty">No events recorded.</p>
+    {% endif %}
+  </section>
+</div>
 {% endblock %}

@@ -3,23 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="icon" href="{{ url_for('static', path='/icon.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', path='/style.css') }}">
 </head>
 <body>
-<header class="topbar">
+{% set path = request.url.path %}
+<aside class="sidebar">
   <a class="brand" href="/">
-    <span class="pulse"></span>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/></svg>
     LogPulse
   </a>
-  <nav>
-    <a href="/">Overview</a>
-    <a href="/incidents">Incidents</a>
-    <a href="/settings">Settings</a>
-    <a href="/docs">API</a>
+  <nav class="nav" aria-label="Sections">
+    <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+      <span>Overview</span>
+    </a>
+    <a href="/incidents" {% if path.startswith('/incidents') %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <span>Incidents</span>
+    </a>
+    <a href="/settings" {% if path == '/settings' %}aria-current="page"{% endif %}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M1 14h6"/><path d="M9 8h6"/><path d="M17 16h6"/></svg>
+      <span>Rules and setup</span>
+    </a>
+    <a href="/docs">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg>
+      <span>API</span>
+    </a>
   </nav>
-</header>
-<main class="shell">{% block content %}{% endblock %}</main>
-<footer>Local-first incident monitoring · No cloud account required</footer>
+
+  {% set state = 'error' if monitor.last_error else ('live' if monitor.last_scan_at else '') %}
+  <section class="monitor-card" aria-label="File monitor">
+    <div class="row">
+      <span class="pulse {{ state }}"></span>
+      <strong>{% if state == 'error' %}Read error{% elif state == 'live' %}Watching files{% else %}Starting{% endif %}</strong>
+    </div>
+    {% if monitor.last_scan_at %}<div class="muted" style="margin-top:4px">Last scan {{ monitor.last_scan_at | ago }}</div>{% endif %}
+    {% if monitor.files %}
+    <ul class="files">
+      {% for file, file_state in monitor.files.items() %}
+      <li title="{{ file }}"><span>{{ file.replace('\\', '/').split('/')[-1] }}</span><span>{{ file_state }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</aside>
+
+<main class="shell">
+  {% block content %}{% endblock %}
+  <footer class="foot">Runs on your machine. Logs never leave it unless you turn on Telegram alerts.</footer>
+</main>
 </body>
 </html>

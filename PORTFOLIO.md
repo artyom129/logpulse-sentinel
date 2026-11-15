@@ -1,34 +1,28 @@
-# Portfolio Project
+# LogPulse Sentinel
 
-## LogPulse Sentinel
-
-A local-first background monitoring service that reads application and server logs, detects failures using configurable rules, groups repeated errors into incidents, tracks recovery, and sends optional Telegram alerts.
+A local service that watches log files, folds repeated errors into incidents, alerts once and records when things recover.
 
 ## Problem
 
-Operational logs often contain thousands of repeated messages. Important failures and recovery events are difficult to notice without a commercial monitoring platform.
+One outage writes the same error hundreds of times. The recovery line that matters gets buried, and small teams without a paid monitoring platform find out late.
 
-## Solution
+## What I built
 
-LogPulse Sentinel converts raw log lines into an incident lifecycle:
+- File tailing that reads only complete lines, survives rotation and truncation, and resumes after a restart from offsets stored in SQLite
+- Stable fingerprints (rule, file, message shape with numbers, UUIDs and hex IDs removed) that group repeats into one incident
+- An incident lifecycle: open, acknowledged, recovered automatically, resolved by hand, with time to recover and MTTR
+- Alerting with a real dedupe window, silence for acknowledged incidents and Telegram commands
+- Privacy redaction before storage, formula-safe CSV and Excel exports, a REST ingest endpoint
+- A dashboard built as a night-shift console: lines-to-incidents figure, 24-hour pulse, per-incident frequency strip, live monitor status
 
-- detection;
-- grouping and fingerprinting;
-- deduplication;
-- repeat counting;
-- acknowledgement;
-- automatic recovery;
-- MTTR calculation;
-- history and reporting.
+## Engineering highlights
 
-## Technologies
+Thread-safe ingestion shared by the file monitor and the API, blocking work moved off the event loop, a background loop that survives errors and reports them through `/health`, schema migrations for older databases, 34 pytest tests and CI on Python 3.11 and 3.12.
 
-Python, FastAPI, SQLite, regular expressions, asyncio, Jinja2, Telegram Bot API, XlsxWriter, Pytest, Docker.
+## Stack
 
-## Demonstrated skills
+Python, FastAPI, SQLite (WAL), Jinja2, XlsxWriter, Telegram Bot API, pytest, Docker, GitHub Actions.
 
-Background services, file monitoring, log rotation handling, state machines, event normalization, privacy filtering, REST APIs, database design, notification integrations, reporting, testing, and deployment packaging.
+## Author
 
-## Status
-
-Personal demonstration project. No client data is included.
+Koncha Artyom. Personal project, no client data.

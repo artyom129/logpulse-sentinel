@@ -1,32 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Settings · {{ app_name }}{% endblock %}
+{% block title %}Rules and setup · {{ app_name }}{% endblock %}
 {% block content %}
-<section class="page-head"><div><span class="eyebrow">Runtime configuration</span><h1>Settings</h1><p>Configuration is loaded from config.toml when the service starts.</p></div></section>
-<div class="settings-grid">
-<section class="panel">
-  <h2>Monitor</h2>
-  <dl class="facts">
-    <div><dt>Scan interval</dt><dd>{{ settings.scan_interval_seconds }} sec</dd></div>
-    <div><dt>Deduplication window</dt><dd>{{ settings.dedupe_window_seconds }} sec</dd></div>
-    <div><dt>Repeat alert threshold</dt><dd>Every {{ settings.repeat_alert_every }} events</dd></div>
-    <div><dt>Start at end</dt><dd>{{ settings.start_at_end }}</dd></div>
-  </dl>
-</section>
-<section class="panel">
-  <h2>Monitored files</h2>
-  <ul class="clean-list">{% for path in settings.monitored_files %}<li>{{ path }}</li>{% endfor %}</ul>
-</section>
-<section class="panel">
-  <h2>Detection rules</h2>
-  <ul class="rule-list">{% for rule in settings.rules %}<li><span class="severity {{ rule.severity }}">{{ rule.severity }}</span><div><strong>{{ rule.title }}</strong><small>{{ rule.service }} · {{ rule.id }}</small></div></li>{% endfor %}</ul>
-</section>
-<section class="panel">
-  <h2>Integrations</h2>
-  <dl class="facts">
-    <div><dt>Telegram configured</dt><dd>{{ settings.telegram_enabled and settings.telegram_token and settings.telegram_chat_id }}</dd></div>
-    <div><dt>Telegram commands</dt><dd>{{ settings.telegram_poll_commands }}</dd></div>
-    <div><dt>Database</dt><dd>{{ settings.database_path }}</dd></div>
-  </dl>
-</section>
+<header class="page-head">
+  <div>
+    <h1>Rules and setup</h1>
+    <p>Read from <span class="mono">config.toml</span> when the service starts. Edit the file and restart to change anything here.</p>
+  </div>
+</header>
+
+<div class="settings">
+  <section class="panel">
+    <div class="panel-head"><h2>Detection rules</h2><span class="muted" style="font-size:13px">{{ settings.rules | length }} rules, checked in order</span></div>
+    <ul class="rules">
+      {% for rule in settings.rules %}
+      <li>
+        <div class="top"><strong>{{ rule.title }}</strong><span class="sev {{ rule.severity }}">{{ rule.severity }}</span></div>
+        <span class="muted" style="font-size:13px">{{ rule.service }} · {{ rule.id }}</span>
+        <code>{{ rule.pattern }}</code>
+        {% if rule.recovery_pattern %}<code>recovers on: {{ rule.recovery_pattern }}</code>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <div style="display:grid;gap:16px;align-content:start">
+    <section class="panel">
+      <div class="panel-head"><h2>Monitor</h2></div>
+      <dl class="kv">
+        <div><dt>Scan every</dt><dd>{{ settings.scan_interval_seconds }} s</dd></div>
+        <div><dt>Repeat alert after</dt><dd>every {{ settings.repeat_alert_every }} lines</dd></div>
+        <div><dt>But not more often than</dt><dd>once per {{ settings.dedupe_window_seconds }} s</dd></div>
+        <div><dt>New files start at</dt><dd>{{ 'the end' if settings.start_at_end else 'the beginning' }}</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Watched files</h2></div>
+      <dl class="kv">
+        {% for file in settings.monitored_files %}
+        <div><dt>{{ monitor.files.get(file | string, 'waiting') }}</dt><dd>{{ file }}</dd></div>
+        {% else %}
+        <div><dt>None</dt><dd>add paths to [monitor].files</dd></div>
+        {% endfor %}
+      </dl>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Privacy and alerts</h2></div>
+      <dl class="kv">
+        <div><dt>Hide emails</dt><dd>{{ 'yes' if settings.redact_emails else 'no' }}</dd></div>
+        <div><dt>Hide IPv4 addresses</dt><dd>{{ 'yes' if settings.redact_ipv4 else 'no' }}</dd></div>
+        <div><dt>Hide tokens and keys</dt><dd>{{ 'yes' if settings.redact_tokens else 'no' }}</dd></div>
+        <div><dt>Extra patterns</dt><dd>{{ settings.extra_redact_patterns | length }}</dd></div>
+        <div><dt>Telegram</dt><dd>{{ 'connected' if telegram_ready else ('turned on, token missing' if settings.telegram_enabled else 'off') }}</dd></div>
+        <div><dt>Database</dt><dd>{{ settings.database_path }}</dd></div>
+      </dl>
+    </section>
+  </div>
 </div>
 {% endblock %}
