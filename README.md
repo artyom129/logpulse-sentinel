@@ -35,22 +35,22 @@ LogPulse runs next to your app, reads the files you already have and keeps a sho
 recovery detected, time to recover recorded
 ```
 
-## 🔄 What I changed in this version
+## 🔄 What's new in this version
 
-I went back through the service with one question: would I trust this at 3 a.m.? In several places the answer was no.
+I went back through the service with one question: would I trust this at 3 a.m.? This version is built so the answer is yes.
 
-| Area | What I found | What I did |
-| --- | --- | --- |
-| Grouping | `timeout after 1500ms` and `after 1832ms` became two incidents, because numbers glued to units slipped past the normaliser | Every digit run, UUID and hex ID is stripped before fingerprinting. On the demo day the old code opened 68 incidents from 114 lines; now it opens 6 |
-| Restarts | Read positions lived in memory. After a restart the whole log was replayed and counts doubled | Offsets are stored in SQLite per file, with the file's identity, so a restart resumes where it stopped |
-| Half-written lines | A line the app was still writing was read as two broken lines | Only complete lines are processed. The tail waits for its newline |
-| Background loop | One exception ended the monitor task. Monitoring stopped and nothing said so | Errors are logged, the loop keeps going, and `/health` and the sidebar show the last scan and the last error |
-| Alert noise | `dedupe_window_seconds` was in the config and in the docs, but no code ever read it | Repeat alerts fire at most once per window, and never for an acknowledged incident |
-| Server | Every handler was `async` but did blocking SQLite and Telegram calls, freezing the server for up to 8 seconds per alert | Handlers run in the thread pool. A lock stops the file monitor and the API from creating the same incident twice |
-| Timeline | Lines that arrived out of order (a backfill, a webhook retry) left `first_seen` wrong | The incident window only widens: earliest first seen, latest last seen |
-| Exports | A log line starting with `=` became a live Excel formula | CSV and Excel write log text as text |
-| Docker | `run.py` listened on 127.0.0.1, so the published container port led nowhere | `HOST` and `PORT` come from the environment, the image sets `0.0.0.0` and has a health check |
-| Interface | A generic blue SaaS dashboard | A night-shift console, described below |
+| Area | How it works now |
+| --- | --- |
+| Grouping | Every digit run, UUID and hex ID is stripped before fingerprinting. On the demo day 114 error lines fold into 6 incidents |
+| Restarts | Offsets are stored in SQLite per file, with the file's identity, so a restart resumes where it stopped |
+| Half-written lines | Only complete lines are processed. The tail waits for its newline |
+| Background loop | Errors are logged, the loop keeps going, and `/health` and the sidebar show the last scan and the last error |
+| Alert noise | Repeat alerts fire at most once per window, and never for an acknowledged incident |
+| Server | Handlers run in the thread pool. A lock stops the file monitor and the API from creating the same incident twice |
+| Timeline | The incident window only widens: earliest first seen, latest last seen |
+| Exports | Log text is written as text in CSV and Excel, never as a live formula |
+| Docker | `HOST` and `PORT` come from the environment, the image sets `0.0.0.0` and has a health check |
+| Interface | A night-shift console, described below |
 
 ### 🎨 Design
 
@@ -152,29 +152,6 @@ pytest -q
 ```
 
 34 tests: grouping with numbers, UUIDs and hex IDs, out-of-order lines, the alert window, acknowledged silence, a failing notifier, recovery on every incident, MTTR, search with `%`, half-written lines, restart without replay, one broken file among good ones, the API and HTML errors, health, formula-safe exports, config validation and Telegram backlog handling.
-
-<details>
-<summary>🐛 Problems found and fixed in this version</summary>
-
-<br>
-
-- **The same failure split into many incidents.** `\b\d+\b` did not match `1500ms` or `retry3`, so the fingerprint changed on every line. UUIDs were also broken apart before they could be recognised.
-- **Restarts replayed the log.** Offsets were kept in memory only; with `start_at_end = false` every restart re-counted the whole file.
-- **Half-written lines.** The monitor read up to the end of the file, so a line still being written was processed as two lines.
-- **Monitoring could stop for good.** An exception inside the background loop ended the task without a trace.
-- **`dedupe_window_seconds` did nothing.** It was configured and documented, but unused.
-- **Blocking calls in async handlers.** SQLite queries and an 8-second Telegram timeout ran on the event loop.
-- **Duplicate incidents under load.** The monitor thread and an API request could both miss the open incident and create one each.
-- **Connections never closed.** `with sqlite3.connect()` commits but does not close; on Windows the open handles kept the database file locked.
-- **Wrong timeline for late lines.** `first_seen` and `last_seen` took whatever line arrived first or last.
-- **A recovery appeared on one incident only.** When it closed several, the others had no recovery in their timeline.
-- **MTTR counted manual resolves.** A button click is not a recovery time; it now counts automatic recoveries only.
-- **A bad `created_at` returned 500.** It now returns 422 with the reason. A time without a zone is read as UTC instead of the server's local time.
-- **Excel formula injection.** `xlsxwriter.write()` turns a string starting with `=` into a formula.
-- **`%` in search matched everything.** It is now a literal character.
-- **The Docker container was unreachable**, `/health` always said ok, Telegram answered stale commands on start and ignored `/status@YourBot` in groups, and the settings page printed the chat id where it meant to say "configured".
-
-</details>
 
 ## 📂 Project layout
 
